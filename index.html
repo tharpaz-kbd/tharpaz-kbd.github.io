@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0a0a0f">
+<title>משגר הכרטיסים</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at top right, #1a0b2e 0%, #0a0a0f 50%, #000 100%);
+    background-attachment: fixed;
+    color: #e8e8f0;
+    font-family: 'Heebo', system-ui, sans-serif;
+    padding: 24px;
+    direction: rtl;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; flex-wrap: wrap; gap: 16px; }
+  h1 {
+    font-size: 36px; font-weight: 800; margin: 0; letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #ff486c 0%, #ff9a4d 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .clock { margin: 4px 0 0 0; font-size: 13px; color: #888899; font-family: 'JetBrains Mono', monospace; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab {
+    background: rgba(255,255,255,0.04); color: #e8e8f0;
+    border: 1px solid rgba(255,255,255,0.08);
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 600;
+    cursor: pointer; display: flex; align-items: center; gap: 6px;
+    font-family: inherit; transition: all 0.15s ease;
+  }
+  .tab:hover { filter: brightness(1.2); }
+  .tab.active {
+    background: linear-gradient(135deg, #ff486c, #ff9a4d);
+    color: #fff; border: none;
+  }
+  .card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .show-card { margin-bottom: 16px; }
+  .show-card.live {
+    background: linear-gradient(135deg, rgba(255,72,108,0.15), rgba(255,154,77,0.15));
+    border: 1px solid #ff486c;
+  }
+  .show-card.urgent { animation: pulse-urgent 1.5s infinite; }
+  .show-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .show-info { flex: 1 1 300px; }
+  .show-info h3 { margin: 0 0 8px 0; font-size: 20px; font-weight: 700; }
+  .show-meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: #aaaab8; }
+  .show-meta-item { display: flex; align-items: center; gap: 4px; }
+  .show-notes { margin: 8px 0 0 0; font-size: 13px; color: #888899; }
+  .countdown { text-align: center; min-width: 140px; }
+  .countdown-time {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 24px; font-weight: 700; color: #e8e8f0;
+  }
+  .countdown-time.urgent { color: #ff9a4d; }
+  .countdown-time.live { color: #ff486c; font-size: 18px; animation: glow 1s infinite; }
+  .countdown-label { font-size: 11px; color: #666677; margin-top: 4px; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .btn {
+    background: rgba(255,255,255,0.08); color: #e8e8f0;
+    border: 1px solid rgba(255,255,255,0.08); padding: 10px 14px; border-radius: 8px;
+    font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;
+    font-family: inherit; transition: all 0.15s ease;
+  }
+  .btn:hover { filter: brightness(1.2); }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary {
+    background: linear-gradient(135deg, #ff486c, #ff9a4d);
+    color: #fff; border: none; padding: 10px 18px; font-weight: 600; font-size: 14px;
+  }
+  .btn-danger {
+    background: rgba(255,72,108,0.1); color: #ff486c;
+    border: 1px solid rgba(255,72,108,0.2); margin-right: auto;
+  }
+  .btn-disabled { opacity: 0.4; cursor: not-allowed; }
+  .empty {
+    text-align: center; padding: 80px 20px;
+    border: 1px dashed rgba(255,255,255,0.1); border-radius: 16px;
+  }
+  .empty-icon { font-size: 48px; opacity: 0.3; margin-bottom: 16px; }
+  .empty p { margin: 0; color: #888899; }
+  .quick-copy { margin-top: 32px; }
+  .quick-copy-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .quick-copy-header h3 { margin: 0; font-size: 16px; font-weight: 700; }
+  .quick-copy-hint { font-size: 12px; color: #888899; }
+  .quick-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .quick-btn {
+    background: rgba(255,255,255,0.06); color: #e8e8f0;
+    border: 1px solid rgba(255,255,255,0.1);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px;
+    cursor: pointer; display: flex; align-items: center; gap: 6px;
+    font-family: inherit; transition: all 0.15s ease;
+  }
+  .quick-btn:hover { filter: brightness(1.3); }
+  .quick-btn.copied { background: linear-gradient(135deg, #ff486c, #ff9a4d); }
+  h2 { margin: 0 0 8px 0; font-size: 22px; font-weight: 700; }
+  .subtitle { margin: 0 0 20px 0; font-size: 13px; color: #888899; line-height: 1.5; }
+  .subtitle strong { color: #ff9a4d; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .form-grid-narrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: #aaaab8; margin-bottom: 6px; }
+  .field input, .field textarea {
+    width: 100%; padding: 10px 12px;
+    background: rgba(0,0,0,0.3); color: #e8e8f0;
+    border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
+    font-size: 14px; font-family: inherit; direction: rtl;
+  }
+  .field textarea { resize: vertical; }
+  .field input[type="datetime-local"], .field input[type="date"] { direction: ltr; text-align: right; }
+  .field input.url { font-family: 'JetBrains Mono', monospace; direction: ltr; }
+  .field input:focus, .field textarea:focus { outline: 2px solid #ff486c; outline-offset: -1px; }
+  .warning {
+    margin-top: 20px; padding: 14px;
+    background: rgba(255,154,77,0.08); border: 1px solid rgba(255,154,77,0.2);
+    border-radius: 10px; display: flex; gap: 10px; align-items: flex-start;
+  }
+  .warning-icon { color: #ff9a4d; flex-shrink: 0; font-size: 18px; }
+  .warning p { margin: 0; font-size: 13px; color: #ccccd8; line-height: 1.5; }
+  .footer { text-align: center; margin-top: 32px; font-size: 11px; color: #555566; }
+  .form-buttons { display: flex; gap: 10px; margin-top: 8px; }
+  .form-buttons .btn-primary { padding: 12px 24px; border-radius: 10px; }
+  @keyframes pulse-urgent {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255,72,108,0.7); }
+    50% { box-shadow: 0 0 0 12px rgba(255,72,108,0); }
+  }
+  @keyframes glow {
+    0%, 100% { text-shadow: 0 0 8px rgba(255,72,108,0.5); }
+    50% { text-shadow: 0 0 20px rgba(255,72,108,1); }
+  }
+  @media (max-width: 600px) {
+    body { padding: 16px; }
+    h1 { font-size: 28px; }
+    .tab { padding: 8px 12px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div>
+      <h1>משגר הכרטיסים</h1>
+      <p class="clock" id="clock"></p>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-view="shows">📅 מופעים</button>
+      <button class="tab" data-view="profile">👤 הפרטים שלי</button>
+      <button class="tab" data-view="add">➕ הוסף</button>
+    </div>
+  </div>
+  <div id="content"></div>
+  <p class="footer">הכלי הזה לא רוכש כרטיסים אוטומטית. הוא מזכיר, פותח טאב בזמן, ומספק העתקה מהירה של פרטיך.</p>
+</div>
+
+<script>
+// ===== State =====
+let shows = JSON.parse(localStorage.getItem('shows') || '[]');
+let profile = JSON.parse(localStorage.getItem('profile') || '{}');
+let currentView = 'shows';
+let copiedField = null;
+let notifiedShows = new Set();
+let audioCtx = null;
+
+const PROFILE_FIELDS = [
+  { key: 'fullName', label: 'שם מלא (לכרטיס)', short: 'שם מלא' },
+  { key: 'firstName', label: 'שם פרטי', short: 'שם פרטי' },
+  { key: 'lastName', label: 'שם משפחה', short: 'משפחה' },
+  { key: 'idNumber', label: 'תעודת זהות', short: 'ת.ז' },
+  { key: 'email', label: 'אימייל', short: 'אימייל', type: 'email' },
+  { key: 'phone', label: 'טלפון', short: 'טלפון', type: 'tel' },
+  { key: 'address', label: 'כתובת', short: 'כתובת' },
+  { key: 'city', label: 'עיר', short: 'עיר' },
+  { key: 'zipCode', label: 'מיקוד', short: 'מיקוד' },
+];
+
+// ===== Helpers =====
+function saveShows() { localStorage.setItem('shows', JSON.stringify(shows)); }
+function saveProfile() { localStorage.setItem('profile', JSON.stringify(profile)); }
+
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function playBeep() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.frequency.value = 880; gain.gain.value = 0.1;
+    osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+  } catch(e) {}
+}
+
+function formatCountdown(target) {
+  const diff = new Date(target).getTime() - Date.now();
+  if (diff <= 0) return { label: 'פתוח עכשיו!', urgent: true, live: true, diff };
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  const secs = Math.floor((diff % 60000) / 1000);
+  const urgent = diff < 300000;
+  let label;
+  if (days > 0) label = `${days}ימ ${hours}ש ${mins}ד`;
+  else if (hours > 0) label = `${hours}:${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+  else label = `${mins}:${String(secs).padStart(2,'0')}`;
+  return { label, urgent, live: false, diff };
+}
+
+async function copyToClipboard(text, fieldKey) {
+  try {
+    await navigator.clipboard.writeText(text);
+    copiedField = fieldKey;
+    render();
+    setTimeout(() => { copiedField = null; render(); }, 1200);
+  } catch(e) {
+    // Fallback for older browsers
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    copiedField = fieldKey;
+    render();
+    setTimeout(() => { copiedField = null; render(); }, 1200);
+  }
+}
+
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.view === view);
+  });
+  render();
+}
+
+function addShow(show) {
+  shows.push({ ...show, id: Date.now().toString() });
+  saveShows();
+  switchView('shows');
+}
+
+function deleteShow(id) {
+  if (!confirm('למחוק את המופע?')) return;
+  shows = shows.filter(s => s.id !== id);
+  saveShows();
+  render();
+}
+
+function updateProfile(key, value) {
+  profile[key] = value;
+  saveProfile();
+}
+
+// ===== Views =====
+function renderShows() {
+  const sorted = [...shows].sort((a,b) => new Date(a.saleDate) - new Date(b.saleDate));
+  if (sorted.length === 0) {
+    return `<div class="empty">
+      <div class="empty-icon">📅</div>
+      <p>אין מופעים עדיין. לחץ על "הוסף" כדי להתחיל.</p>
+    </div>`;
+  }
+  const cards = sorted.map(show => {
+    const cd = formatCountdown(show.saleDate);
+    const saleDate = new Date(show.saleDate).toLocaleString('he-IL', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    const eventDate = show.eventDate ? new Date(show.eventDate).toLocaleDateString('he-IL') : null;
+    return `
+    <div class="card show-card ${cd.live ? 'live' : ''} ${cd.urgent && !cd.live ? 'urgent' : ''}">
+      <div class="show-row">
+        <div class="show-info">
+          <h3>${escapeHtml(show.name)}</h3>
+          <div class="show-meta">
+            <span class="show-meta-item">⏰ מכירה: ${saleDate}</span>
+            ${eventDate ? `<span class="show-meta-item">🎫 הופעה: ${eventDate}</span>` : ''}
+          </div>
+          ${show.notes ? `<p class="show-notes">${escapeHtml(show.notes)}</p>` : ''}
+        </div>
+        <div class="countdown">
+          <div class="countdown-time ${cd.live ? 'live' : (cd.urgent ? 'urgent' : '')}">${cd.label}</div>
+          <div class="countdown-label">${cd.live ? 'נפתח אוטומטית' : 'עד פתיחה'}</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn ${cd.live ? 'btn-primary' : ''}" onclick="window.open('${escapeHtml(show.url)}', '_blank')">🔗 פתח עכשיו</button>
+        <button class="btn" onclick="copyToClipboard('${escapeHtml(show.url)}', 'url-${show.id}')">
+          ${copiedField === `url-${show.id}` ? '✓ הועתק' : '📋 העתק לינק'}
+        </button>
+        <button class="btn btn-danger" onclick="deleteShow('${show.id}')">🗑️</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  const hasProfile = PROFILE_FIELDS.some(f => profile[f.key]);
+  const quickCopy = hasProfile ? `
+    <div class="card quick-copy">
+      <div class="quick-copy-header">
+        <span>⚡</span>
+        <h3>העתקה מהירה</h3>
+        <span class="quick-copy-hint">— לחץ והדבק בטופס</span>
+      </div>
+      <div class="quick-buttons">
+        ${PROFILE_FIELDS.filter(f => profile[f.key]).map(f => `
+          <button class="quick-btn ${copiedField === 'quick-'+f.key ? 'copied' : ''}"
+                  onclick="copyToClipboard('${escapeHtml(profile[f.key])}', 'quick-${f.key}')">
+            ${copiedField === 'quick-'+f.key ? '✓' : '📋'} ${f.short}
+          </button>
+        `).join('')}
+      </div>
+    </div>` : '';
+
+  return cards + quickCopy;
+}
+
+function renderProfile() {
+  return `
+    <div class="card">
+      <h2>הפרטים שלי</h2>
+      <p class="subtitle">שמור כאן את כל הפרטים שתצטרך להזין בטופס. <strong>לא לשמור כאן כרטיס אשראי</strong> — את זה תקליד ידנית בכל פעם.</p>
+      <div class="form-grid">
+        ${PROFILE_FIELDS.map(f => `
+          <div class="field">
+            <label>${f.label}</label>
+            <input type="${f.type || 'text'}" value="${escapeHtml(profile[f.key] || '')}"
+                   oninput="updateProfile('${f.key}', this.value)">
+          </div>
+        `).join('')}
+      </div>
+      <div class="warning">
+        <span class="warning-icon">⚠️</span>
+        <p>הנתונים נשמרים מקומית בדפדפן (localStorage). אל תשמור פרטי אשראי, סיסמאות, או כל מידע רגיש שאתה לא רוצה שיישמר. אם תנקה את היסטוריית הדפדפן — הנתונים יימחקו.</p>
+      </div>
+    </div>`;
+}
+
+function renderAdd() {
+  return `
+    <div class="card">
+      <h2>הוספת מופע חדש</h2>
+      <div class="field">
+        <label>שם המופע *</label>
+        <input id="add-name" placeholder="לדוגמה: רדיוהד בפארק הירקון">
+      </div>
+      <div class="field">
+        <label>לינק לדף הכרטיסים *</label>
+        <input id="add-url" class="url" placeholder="https://...">
+      </div>
+      <div class="form-grid-narrow">
+        <div class="field">
+          <label>פתיחת מכירה *</label>
+          <input id="add-saledate" type="datetime-local">
+        </div>
+        <div class="field">
+          <label>תאריך ההופעה (אופציונלי)</label>
+          <input id="add-eventdate" type="date">
+        </div>
+      </div>
+      <div class="field">
+        <label>הערות (אופציונלי)</label>
+        <textarea id="add-notes" rows="2" placeholder="למשל: יציע צפוני, 2 כרטיסים"></textarea>
+      </div>
+      <div class="form-buttons">
+        <button class="btn btn-primary" onclick="submitAdd()">שמור מופע</button>
+        <button class="btn" onclick="switchView('shows')">ביטול</button>
+      </div>
+    </div>`;
+}
+
+function submitAdd() {
+  const name = document.getElementById('add-name').value.trim();
+  const url = document.getElementById('add-url').value.trim();
+  const saleDate = document.getElementById('add-saledate').value;
+  const eventDate = document.getElementById('add-eventdate').value;
+  const notes = document.getElementById('add-notes').value.trim();
+  if (!name || !url || !saleDate) {
+    alert('חובה למלא: שם, לינק, ופתיחת מכירה');
+    return;
+  }
+  addShow({ name, url, saleDate, eventDate, notes });
+}
+
+function render() {
+  const content = document.getElementById('content');
+  if (currentView === 'shows') content.innerHTML = renderShows();
+  else if (currentView === 'profile') content.innerHTML = renderProfile();
+  else if (currentView === 'add') content.innerHTML = renderAdd();
+}
+
+// ===== Clock & notifications =====
+function tick() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleString('he-IL', {
+    hour:'2-digit', minute:'2-digit', second:'2-digit', day:'2-digit', month:'2-digit'
+  });
+
+  shows.forEach(show => {
+    const target = new Date(show.saleDate).getTime();
+    const diff = target - now.getTime();
+    if (diff <= 0 && diff > -2000 && !notifiedShows.has(show.id + '-open')) {
+      window.open(show.url, '_blank');
+      playBeep();
+      notifiedShows.add(show.id + '-open');
+    }
+    if (diff <= 60000 && diff > 58000 && !notifiedShows.has(show.id + '-1m')) {
+      playBeep();
+      notifiedShows.add(show.id + '-1m');
+    }
+  });
+
+  // Re-render shows view every second so countdown updates
+  if (currentView === 'shows') render();
+}
+
+// ===== Init =====
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => switchView(t.dataset.view));
+});
+tick();
+setInterval(tick, 1000);
+render();
+</script>
+</body>
+</html>
