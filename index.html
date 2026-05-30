@@ -47,8 +47,8 @@
     border: 1px solid rgba(255,255,255,0.08);
     border-radius: 16px;
     padding: 20px;
+    margin-bottom: 16px;
   }
-  .show-card { margin-bottom: 16px; }
   .show-card.live {
     background: linear-gradient(135deg, rgba(255,72,108,0.15), rgba(255,154,77,0.15));
     border: 1px solid #ff486c;
@@ -83,9 +83,13 @@
   }
   .btn-danger {
     background: rgba(255,72,108,0.1); color: #ff486c;
-    border: 1px solid rgba(255,72,108,0.2); margin-right: auto;
+    border: 1px solid rgba(255,72,108,0.2);
   }
-  .btn-disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-add {
+    background: rgba(116, 192, 252, 0.1); color: #74c0fc;
+    border: 1px dashed rgba(116, 192, 252, 0.3);
+    padding: 10px 16px;
+  }
   .empty {
     text-align: center; padding: 80px 20px;
     border: 1px dashed rgba(255,255,255,0.1); border-radius: 16px;
@@ -93,9 +97,24 @@
   .empty-icon { font-size: 48px; opacity: 0.3; margin-bottom: 16px; }
   .empty p { margin: 0; color: #888899; }
   .quick-copy { margin-top: 32px; }
-  .quick-copy-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .quick-copy-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
   .quick-copy-header h3 { margin: 0; font-size: 16px; font-weight: 700; }
   .quick-copy-hint { font-size: 12px; color: #888899; }
+  .person-selector {
+    display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap;
+    padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .person-tab {
+    background: rgba(255,255,255,0.04); color: #aaaab8;
+    border: 1px solid rgba(255,255,255,0.08); padding: 6px 12px; border-radius: 16px;
+    font-size: 12px; cursor: pointer; font-family: inherit;
+    transition: all 0.15s ease;
+  }
+  .person-tab:hover { filter: brightness(1.3); }
+  .person-tab.active {
+    background: linear-gradient(135deg, #ff486c, #ff9a4d);
+    color: #fff; border: none;
+  }
   .quick-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .quick-btn {
     background: rgba(255,255,255,0.06); color: #e8e8f0;
@@ -123,6 +142,34 @@
   .field input[type="datetime-local"], .field input[type="date"] { direction: ltr; text-align: right; }
   .field input.url { font-family: 'JetBrains Mono', monospace; direction: ltr; }
   .field input:focus, .field textarea:focus { outline: 2px solid #ff486c; outline-offset: -1px; }
+  .person-section {
+    background: rgba(0,0,0,0.2);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 12px;
+    padding: 18px;
+    margin-bottom: 14px;
+  }
+  .person-section-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 14px;
+  }
+  .person-section-header h3 {
+    margin: 0; font-size: 16px; font-weight: 700;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .person-section-header h3 input {
+    background: transparent; border: none; color: #e8e8f0;
+    font-family: inherit; font-size: 16px; font-weight: 700;
+    padding: 2px 4px; min-width: 120px;
+  }
+  .person-section-header h3 input:focus {
+    outline: 1px solid rgba(255,255,255,0.2); border-radius: 4px;
+  }
+  .badge-primary {
+    background: linear-gradient(135deg, #ff486c, #ff9a4d);
+    color: #fff; font-size: 10px; padding: 2px 8px; border-radius: 10px;
+    font-weight: 600;
+  }
   .warning {
     margin-top: 20px; padding: 14px;
     background: rgba(255,154,77,0.08); border: 1px solid rgba(255,154,77,0.2);
@@ -156,7 +203,7 @@
       <p class="clock" id="clock"></p>
     </div>
     <div class="tabs" id="tabs">
-      <button class="tab active" data-view="shows">📅 מופעים</button>
+      <button class="tab" data-view="shows">📅 מופעים</button>
       <button class="tab" data-view="profile">👤 הפרטים שלי</button>
       <button class="tab" data-view="add">➕ הוסף</button>
     </div>
@@ -166,11 +213,26 @@
 </div>
 
 <script>
-// ===== State =====
+// ===== Data migration & state =====
 let shows = JSON.parse(localStorage.getItem('shows') || '[]');
-let profile = JSON.parse(localStorage.getItem('profile') || '{}');
-let currentView = 'shows';
+
+// Profile is now an array of people. Migrate old single-profile structure.
+let people = JSON.parse(localStorage.getItem('people') || 'null');
+if (!people) {
+  const oldProfile = JSON.parse(localStorage.getItem('profile') || 'null');
+  if (oldProfile && Object.values(oldProfile).some(v => v)) {
+    people = [{ id: 'main', name: 'אני', ...oldProfile }];
+  } else {
+    people = [{ id: 'main', name: 'אני' }];
+  }
+  localStorage.setItem('people', JSON.stringify(people));
+}
+// Ensure first person always exists
+if (people.length === 0) people = [{ id: 'main', name: 'אני' }];
+
+let currentView = shows.length === 0 ? 'add' : 'shows';
 let copiedField = null;
+let activePerson = people[0].id;
 let notifiedShows = new Set();
 let audioCtx = null;
 
@@ -188,7 +250,7 @@ const PROFILE_FIELDS = [
 
 // ===== Helpers =====
 function saveShows() { localStorage.setItem('shows', JSON.stringify(shows)); }
-function saveProfile() { localStorage.setItem('profile', JSON.stringify(profile)); }
+function savePeople() { localStorage.setItem('people', JSON.stringify(people)); }
 
 function escapeHtml(s) {
   if (s == null) return '';
@@ -228,7 +290,6 @@ async function copyToClipboard(text, fieldKey) {
     render();
     setTimeout(() => { copiedField = null; render(); }, 1200);
   } catch(e) {
-    // Fallback for older browsers
     const ta = document.createElement('textarea');
     ta.value = text; document.body.appendChild(ta);
     ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
@@ -259,85 +320,152 @@ function deleteShow(id) {
   render();
 }
 
-function updateProfile(key, value) {
-  profile[key] = value;
-  saveProfile();
+function updatePersonField(personId, key, value) {
+  const p = people.find(x => x.id === personId);
+  if (!p) return;
+  p[key] = value;
+  savePeople();
+  // Don't re-render on every keystroke - it loses focus. Only save.
+}
+
+function updatePersonName(personId, name) {
+  const p = people.find(x => x.id === personId);
+  if (!p) return;
+  p.name = name;
+  savePeople();
+}
+
+function addPerson() {
+  const id = 'p' + Date.now();
+  people.push({ id, name: `מצטרף ${people.length}` });
+  savePeople();
+  render();
+}
+
+function deletePerson(id) {
+  if (people.length === 1) {
+    alert('חייב להישאר לפחות אדם אחד');
+    return;
+  }
+  if (!confirm('למחוק את האדם הזה?')) return;
+  people = people.filter(p => p.id !== id);
+  if (activePerson === id) activePerson = people[0].id;
+  savePeople();
+  render();
+}
+
+function setActivePerson(id) {
+  activePerson = id;
+  render();
 }
 
 // ===== Views =====
 function renderShows() {
   const sorted = [...shows].sort((a,b) => new Date(a.saleDate) - new Date(b.saleDate));
+  let cards;
   if (sorted.length === 0) {
-    return `<div class="empty">
+    cards = `<div class="empty">
       <div class="empty-icon">📅</div>
       <p>אין מופעים עדיין. לחץ על "הוסף" כדי להתחיל.</p>
     </div>`;
-  }
-  const cards = sorted.map(show => {
-    const cd = formatCountdown(show.saleDate);
-    const saleDate = new Date(show.saleDate).toLocaleString('he-IL', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-    const eventDate = show.eventDate ? new Date(show.eventDate).toLocaleDateString('he-IL') : null;
-    return `
-    <div class="card show-card ${cd.live ? 'live' : ''} ${cd.urgent && !cd.live ? 'urgent' : ''}">
-      <div class="show-row">
-        <div class="show-info">
-          <h3>${escapeHtml(show.name)}</h3>
-          <div class="show-meta">
-            <span class="show-meta-item">⏰ מכירה: ${saleDate}</span>
-            ${eventDate ? `<span class="show-meta-item">🎫 הופעה: ${eventDate}</span>` : ''}
+  } else {
+    cards = sorted.map(show => {
+      const cd = formatCountdown(show.saleDate);
+      const saleDate = new Date(show.saleDate).toLocaleString('he-IL', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+      const eventDate = show.eventDate ? new Date(show.eventDate).toLocaleDateString('he-IL') : null;
+      return `
+      <div class="card show-card ${cd.live ? 'live' : ''} ${cd.urgent && !cd.live ? 'urgent' : ''}">
+        <div class="show-row">
+          <div class="show-info">
+            <h3>${escapeHtml(show.name)}</h3>
+            <div class="show-meta">
+              <span class="show-meta-item">⏰ מכירה: ${saleDate}</span>
+              ${eventDate ? `<span class="show-meta-item">🎫 הופעה: ${eventDate}</span>` : ''}
+            </div>
+            ${show.notes ? `<p class="show-notes">${escapeHtml(show.notes)}</p>` : ''}
           </div>
-          ${show.notes ? `<p class="show-notes">${escapeHtml(show.notes)}</p>` : ''}
+          <div class="countdown">
+            <div class="countdown-time ${cd.live ? 'live' : (cd.urgent ? 'urgent' : '')}">${cd.label}</div>
+            <div class="countdown-label">${cd.live ? 'נפתח אוטומטית' : 'עד פתיחה'}</div>
+          </div>
         </div>
-        <div class="countdown">
-          <div class="countdown-time ${cd.live ? 'live' : (cd.urgent ? 'urgent' : '')}">${cd.label}</div>
-          <div class="countdown-label">${cd.live ? 'נפתח אוטומטית' : 'עד פתיחה'}</div>
+        <div class="actions">
+          <button class="btn ${cd.live ? 'btn-primary' : ''}" onclick="window.open('${escapeHtml(show.url)}', '_blank')">🔗 פתח עכשיו</button>
+          <button class="btn" onclick="copyToClipboard('${escapeHtml(show.url)}', 'url-${show.id}')">
+            ${copiedField === `url-${show.id}` ? '✓ הועתק' : '📋 העתק לינק'}
+          </button>
+          <button class="btn btn-danger" onclick="deleteShow('${show.id}')">🗑️</button>
         </div>
-      </div>
-      <div class="actions">
-        <button class="btn ${cd.live ? 'btn-primary' : ''}" onclick="window.open('${escapeHtml(show.url)}', '_blank')">🔗 פתח עכשיו</button>
-        <button class="btn" onclick="copyToClipboard('${escapeHtml(show.url)}', 'url-${show.id}')">
-          ${copiedField === `url-${show.id}` ? '✓ הועתק' : '📋 העתק לינק'}
-        </button>
-        <button class="btn btn-danger" onclick="deleteShow('${show.id}')">🗑️</button>
-      </div>
-    </div>`;
-  }).join('');
+      </div>`;
+    }).join('');
+  }
 
-  const hasProfile = PROFILE_FIELDS.some(f => profile[f.key]);
-  const quickCopy = hasProfile ? `
+  // Quick Copy with person selector
+  const activeP = people.find(p => p.id === activePerson) || people[0];
+  const hasAnyData = PROFILE_FIELDS.some(f => activeP[f.key]);
+  const personTabs = people.length > 1 ? `
+    <div class="person-selector">
+      ${people.map(p => `
+        <button class="person-tab ${p.id === activePerson ? 'active' : ''}" onclick="setActivePerson('${p.id}')">
+          ${escapeHtml(p.name || 'ללא שם')}
+        </button>
+      `).join('')}
+    </div>` : '';
+
+  const quickCopy = `
     <div class="card quick-copy">
       <div class="quick-copy-header">
         <span>⚡</span>
         <h3>העתקה מהירה</h3>
-        <span class="quick-copy-hint">— לחץ והדבק בטופס</span>
+        <span class="quick-copy-hint">— ${people.length > 1 ? 'בחר אדם, לחץ על שדה והדבק בטופס' : 'לחץ והדבק בטופס'}</span>
       </div>
-      <div class="quick-buttons">
-        ${PROFILE_FIELDS.filter(f => profile[f.key]).map(f => `
-          <button class="quick-btn ${copiedField === 'quick-'+f.key ? 'copied' : ''}"
-                  onclick="copyToClipboard('${escapeHtml(profile[f.key])}', 'quick-${f.key}')">
-            ${copiedField === 'quick-'+f.key ? '✓' : '📋'} ${f.short}
-          </button>
-        `).join('')}
-      </div>
-    </div>` : '';
+      ${personTabs}
+      ${hasAnyData ? `
+        <div class="quick-buttons">
+          ${PROFILE_FIELDS.filter(f => activeP[f.key]).map(f => `
+            <button class="quick-btn ${copiedField === 'quick-'+f.key ? 'copied' : ''}"
+                    onclick="copyToClipboard('${escapeHtml(activeP[f.key])}', 'quick-${f.key}')">
+              ${copiedField === 'quick-'+f.key ? '✓' : '📋'} ${f.short}
+            </button>
+          `).join('')}
+        </div>
+      ` : `<p style="margin:0;font-size:13px;color:#888899;">אין פרטים עבור ${escapeHtml(activeP.name)}. עבור לטאב "הפרטים שלי" כדי להוסיף.</p>`}
+    </div>`;
 
   return cards + quickCopy;
 }
 
 function renderProfile() {
-  return `
-    <div class="card">
-      <h2>הפרטים שלי</h2>
-      <p class="subtitle">שמור כאן את כל הפרטים שתצטרך להזין בטופס. <strong>לא לשמור כאן כרטיס אשראי</strong> — את זה תקליד ידנית בכל פעם.</p>
+  const peopleSections = people.map((person, idx) => `
+    <div class="person-section">
+      <div class="person-section-header">
+        <h3>
+          ${idx === 0 ? '👤' : '👥'}
+          <input type="text" value="${escapeHtml(person.name || '')}"
+                 placeholder="שם האדם"
+                 oninput="updatePersonName('${person.id}', this.value)">
+          ${idx === 0 ? '<span class="badge-primary">ראשי</span>' : ''}
+        </h3>
+        ${people.length > 1 ? `<button class="btn btn-danger" onclick="deletePerson('${person.id}')">🗑️ מחק</button>` : ''}
+      </div>
       <div class="form-grid">
         ${PROFILE_FIELDS.map(f => `
           <div class="field">
             <label>${f.label}</label>
-            <input type="${f.type || 'text'}" value="${escapeHtml(profile[f.key] || '')}"
-                   oninput="updateProfile('${f.key}', this.value)">
+            <input type="${f.type || 'text'}" value="${escapeHtml(person[f.key] || '')}"
+                   oninput="updatePersonField('${person.id}', '${f.key}', this.value)">
           </div>
         `).join('')}
       </div>
+    </div>
+  `).join('');
+
+  return `
+    <div class="card">
+      <h2>הפרטים שלי</h2>
+      <p class="subtitle">שמור כאן את הפרטים שלך ושל מצטרפים. <strong>לא לשמור כאן כרטיס אשראי</strong> — את זה תקליד ידנית בכל פעם.</p>
+      ${peopleSections}
+      <button class="btn btn-add" onclick="addPerson()">➕ הוסף מצטרף</button>
       <div class="warning">
         <span class="warning-icon">⚠️</span>
         <p>הנתונים נשמרים מקומית בדפדפן (localStorage). אל תשמור פרטי אשראי, סיסמאות, או כל מידע רגיש שאתה לא רוצה שיישמר. אם תנקה את היסטוריית הדפדפן — הנתונים יימחקו.</p>
@@ -419,13 +547,16 @@ function tick() {
     }
   });
 
-  // Re-render shows view every second so countdown updates
   if (currentView === 'shows') render();
 }
 
 // ===== Init =====
 document.querySelectorAll('.tab').forEach(t => {
   t.addEventListener('click', () => switchView(t.dataset.view));
+});
+// Set initial active tab
+document.querySelectorAll('.tab').forEach(t => {
+  t.classList.toggle('active', t.dataset.view === currentView);
 });
 tick();
 setInterval(tick, 1000);
