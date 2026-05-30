@@ -90,6 +90,24 @@
     border: 1px dashed rgba(116, 192, 252, 0.3);
     padding: 10px 16px;
   }
+  .purchase-plan {
+    margin-top: 12px; padding: 12px;
+    background: rgba(116, 192, 252, 0.06);
+    border: 1px solid rgba(116, 192, 252, 0.15);
+    border-radius: 10px;
+  }
+  .purchase-plan-title {
+    font-size: 12px; font-weight: 700; color: #74c0fc;
+    margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
+  }
+  .purchase-plan-row {
+    display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: #ccccd8;
+  }
+  .purchase-plan-row span { display: flex; align-items: center; gap: 4px; }
+  .purchase-plan-row strong { color: #e8e8f0; }
+  .attendees-list {
+    margin-top: 6px; font-size: 12px; color: #aaaab8;
+  }
   .empty {
     text-align: center; padding: 80px 20px;
     border: 1px dashed rgba(255,255,255,0.1); border-radius: 16px;
@@ -139,9 +157,38 @@
     font-size: 14px; font-family: inherit; direction: rtl;
   }
   .field textarea { resize: vertical; }
-  .field input[type="datetime-local"], .field input[type="date"] { direction: ltr; text-align: right; }
+  .field input[type="datetime-local"], .field input[type="date"], .field input[type="number"] { direction: ltr; text-align: right; }
   .field input.url { font-family: 'JetBrains Mono', monospace; direction: ltr; }
   .field input:focus, .field textarea:focus { outline: 2px solid #ff486c; outline-offset: -1px; }
+  .section-title {
+    font-size: 14px; font-weight: 700; color: #ff9a4d;
+    margin: 20px 0 12px 0; padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255,154,77,0.2);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .attendee-checkboxes {
+    display: flex; flex-wrap: wrap; gap: 8px;
+  }
+  .attendee-chip {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    padding: 8px 14px; border-radius: 20px;
+    cursor: pointer; font-size: 13px; color: #e8e8f0;
+    display: flex; align-items: center; gap: 6px;
+    transition: all 0.15s ease;
+    user-select: none;
+  }
+  .attendee-chip:hover { filter: brightness(1.3); }
+  .attendee-chip.selected {
+    background: linear-gradient(135deg, rgba(255,72,108,0.25), rgba(255,154,77,0.25));
+    border-color: #ff486c;
+  }
+  .attendee-chip.selected::before { content: '✓ '; color: #ff9a4d; font-weight: 700; }
+  .price-range {
+    display: flex; gap: 10px; align-items: center;
+  }
+  .price-range input { flex: 1; }
+  .price-range span { color: #666677; font-size: 13px; }
   .person-section {
     background: rgba(0,0,0,0.2);
     border: 1px solid rgba(255,255,255,0.06);
@@ -180,6 +227,11 @@
   .footer { text-align: center; margin-top: 32px; font-size: 11px; color: #555566; }
   .form-buttons { display: flex; gap: 10px; margin-top: 8px; }
   .form-buttons .btn-primary { padding: 12px 24px; border-radius: 10px; }
+  .hint-link {
+    background: none; border: none; color: #74c0fc;
+    text-decoration: underline; cursor: pointer; font-size: 12px;
+    padding: 0; font-family: inherit;
+  }
   @keyframes pulse-urgent {
     0%, 100% { box-shadow: 0 0 0 0 rgba(255,72,108,0.7); }
     50% { box-shadow: 0 0 0 12px rgba(255,72,108,0); }
@@ -203,9 +255,9 @@
       <p class="clock" id="clock"></p>
     </div>
     <div class="tabs" id="tabs">
+      <button class="tab" data-view="add">➕ הוסף</button>
       <button class="tab" data-view="shows">📅 מופעים</button>
       <button class="tab" data-view="profile">👤 הפרטים שלי</button>
-      <button class="tab" data-view="add">➕ הוסף</button>
     </div>
   </div>
   <div id="content"></div>
@@ -216,7 +268,15 @@
 // ===== Data migration & state =====
 let shows = JSON.parse(localStorage.getItem('shows') || '[]');
 
-// Profile is now an array of people. Migrate old single-profile structure.
+shows = shows.map(s => ({
+  ticketCount: s.ticketCount || null,
+  ticketType: s.ticketType || '',
+  priceMin: s.priceMin || null,
+  priceMax: s.priceMax || null,
+  attendees: s.attendees || [],
+  ...s
+}));
+
 let people = JSON.parse(localStorage.getItem('people') || 'null');
 if (!people) {
   const oldProfile = JSON.parse(localStorage.getItem('profile') || 'null');
@@ -227,7 +287,6 @@ if (!people) {
   }
   localStorage.setItem('people', JSON.stringify(people));
 }
-// Ensure first person always exists
 if (people.length === 0) people = [{ id: 'main', name: 'אני' }];
 
 let currentView = shows.length === 0 ? 'add' : 'shows';
@@ -235,6 +294,7 @@ let copiedField = null;
 let activePerson = people[0].id;
 let notifiedShows = new Set();
 let audioCtx = null;
+let formAttendees = [];
 
 const PROFILE_FIELDS = [
   { key: 'fullName', label: 'שם מלא (לכרטיס)', short: 'שם מלא' },
@@ -248,7 +308,6 @@ const PROFILE_FIELDS = [
   { key: 'zipCode', label: 'מיקוד', short: 'מיקוד' },
 ];
 
-// ===== Helpers =====
 function saveShows() { localStorage.setItem('shows', JSON.stringify(shows)); }
 function savePeople() { localStorage.setItem('people', JSON.stringify(people)); }
 
@@ -301,6 +360,7 @@ async function copyToClipboard(text, fieldKey) {
 
 function switchView(view) {
   currentView = view;
+  if (view === 'add') formAttendees = [];
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.view === view);
   });
@@ -325,7 +385,6 @@ function updatePersonField(personId, key, value) {
   if (!p) return;
   p[key] = value;
   savePeople();
-  // Don't re-render on every keystroke - it loses focus. Only save.
 }
 
 function updatePersonName(personId, name) {
@@ -350,6 +409,10 @@ function deletePerson(id) {
   if (!confirm('למחוק את האדם הזה?')) return;
   people = people.filter(p => p.id !== id);
   if (activePerson === id) activePerson = people[0].id;
+  shows.forEach(s => {
+    if (s.attendees) s.attendees = s.attendees.filter(aid => aid !== id);
+  });
+  saveShows();
   savePeople();
   render();
 }
@@ -359,7 +422,15 @@ function setActivePerson(id) {
   render();
 }
 
-// ===== Views =====
+function toggleFormAttendee(personId) {
+  if (formAttendees.includes(personId)) {
+    formAttendees = formAttendees.filter(id => id !== personId);
+  } else {
+    formAttendees.push(personId);
+  }
+  render();
+}
+
 function renderShows() {
   const sorted = [...shows].sort((a,b) => new Date(a.saleDate) - new Date(b.saleDate));
   let cards;
@@ -373,6 +444,26 @@ function renderShows() {
       const cd = formatCountdown(show.saleDate);
       const saleDate = new Date(show.saleDate).toLocaleString('he-IL', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
       const eventDate = show.eventDate ? new Date(show.eventDate).toLocaleDateString('he-IL') : null;
+      const hasAnyPlan = show.ticketCount || show.ticketType || show.priceMin || show.priceMax || (show.attendees && show.attendees.length);
+      let priceLabel = '';
+      if (show.priceMin && show.priceMax) priceLabel = `${show.priceMin}–${show.priceMax}₪`;
+      else if (show.priceMin) priceLabel = `מ-${show.priceMin}₪`;
+      else if (show.priceMax) priceLabel = `עד ${show.priceMax}₪`;
+      const attendeeNames = (show.attendees || [])
+        .map(id => people.find(p => p.id === id))
+        .filter(Boolean)
+        .map(p => p.name || 'ללא שם');
+      const planHtml = hasAnyPlan ? `
+        <div class="purchase-plan">
+          <div class="purchase-plan-title">🎫 תכנון רכישה</div>
+          <div class="purchase-plan-row">
+            ${show.ticketCount ? `<span>📊 <strong>${show.ticketCount}</strong> כרטיסים</span>` : ''}
+            ${show.ticketType ? `<span>🪑 <strong>${escapeHtml(show.ticketType)}</strong></span>` : ''}
+            ${priceLabel ? `<span>💰 <strong>${priceLabel}</strong></span>` : ''}
+          </div>
+          ${attendeeNames.length ? `<div class="attendees-list">👥 עבור: ${attendeeNames.map(escapeHtml).join(' · ')}</div>` : ''}
+        </div>
+      ` : '';
       return `
       <div class="card show-card ${cd.live ? 'live' : ''} ${cd.urgent && !cd.live ? 'urgent' : ''}">
         <div class="show-row">
@@ -383,6 +474,7 @@ function renderShows() {
               ${eventDate ? `<span class="show-meta-item">🎫 הופעה: ${eventDate}</span>` : ''}
             </div>
             ${show.notes ? `<p class="show-notes">${escapeHtml(show.notes)}</p>` : ''}
+            ${planHtml}
           </div>
           <div class="countdown">
             <div class="countdown-time ${cd.live ? 'live' : (cd.urgent ? 'urgent' : '')}">${cd.label}</div>
@@ -394,13 +486,12 @@ function renderShows() {
           <button class="btn" onclick="copyToClipboard('${escapeHtml(show.url)}', 'url-${show.id}')">
             ${copiedField === `url-${show.id}` ? '✓ הועתק' : '📋 העתק לינק'}
           </button>
-          <button class="btn btn-danger" onclick="deleteShow('${show.id}')">🗑️</button>
+          <button class="btn btn-danger" onclick="deleteShow('${show.id}')" style="margin-right:auto">🗑️</button>
         </div>
       </div>`;
     }).join('');
   }
 
-  // Quick Copy with person selector
   const activeP = people.find(p => p.id === activePerson) || people[0];
   const hasAnyData = PROFILE_FIELDS.some(f => activeP[f.key]);
   const personTabs = people.length > 1 ? `
@@ -463,104 +554,4 @@ function renderProfile() {
   return `
     <div class="card">
       <h2>הפרטים שלי</h2>
-      <p class="subtitle">שמור כאן את הפרטים שלך ושל מצטרפים. <strong>לא לשמור כאן כרטיס אשראי</strong> — את זה תקליד ידנית בכל פעם.</p>
-      ${peopleSections}
-      <button class="btn btn-add" onclick="addPerson()">➕ הוסף מצטרף</button>
-      <div class="warning">
-        <span class="warning-icon">⚠️</span>
-        <p>הנתונים נשמרים מקומית בדפדפן (localStorage). אל תשמור פרטי אשראי, סיסמאות, או כל מידע רגיש שאתה לא רוצה שיישמר. אם תנקה את היסטוריית הדפדפן — הנתונים יימחקו.</p>
-      </div>
-    </div>`;
-}
-
-function renderAdd() {
-  return `
-    <div class="card">
-      <h2>הוספת מופע חדש</h2>
-      <div class="field">
-        <label>שם המופע *</label>
-        <input id="add-name" placeholder="לדוגמה: רדיוהד בפארק הירקון">
-      </div>
-      <div class="field">
-        <label>לינק לדף הכרטיסים *</label>
-        <input id="add-url" class="url" placeholder="https://...">
-      </div>
-      <div class="form-grid-narrow">
-        <div class="field">
-          <label>פתיחת מכירה *</label>
-          <input id="add-saledate" type="datetime-local">
-        </div>
-        <div class="field">
-          <label>תאריך ההופעה (אופציונלי)</label>
-          <input id="add-eventdate" type="date">
-        </div>
-      </div>
-      <div class="field">
-        <label>הערות (אופציונלי)</label>
-        <textarea id="add-notes" rows="2" placeholder="למשל: יציע צפוני, 2 כרטיסים"></textarea>
-      </div>
-      <div class="form-buttons">
-        <button class="btn btn-primary" onclick="submitAdd()">שמור מופע</button>
-        <button class="btn" onclick="switchView('shows')">ביטול</button>
-      </div>
-    </div>`;
-}
-
-function submitAdd() {
-  const name = document.getElementById('add-name').value.trim();
-  const url = document.getElementById('add-url').value.trim();
-  const saleDate = document.getElementById('add-saledate').value;
-  const eventDate = document.getElementById('add-eventdate').value;
-  const notes = document.getElementById('add-notes').value.trim();
-  if (!name || !url || !saleDate) {
-    alert('חובה למלא: שם, לינק, ופתיחת מכירה');
-    return;
-  }
-  addShow({ name, url, saleDate, eventDate, notes });
-}
-
-function render() {
-  const content = document.getElementById('content');
-  if (currentView === 'shows') content.innerHTML = renderShows();
-  else if (currentView === 'profile') content.innerHTML = renderProfile();
-  else if (currentView === 'add') content.innerHTML = renderAdd();
-}
-
-// ===== Clock & notifications =====
-function tick() {
-  const now = new Date();
-  document.getElementById('clock').textContent = now.toLocaleString('he-IL', {
-    hour:'2-digit', minute:'2-digit', second:'2-digit', day:'2-digit', month:'2-digit'
-  });
-
-  shows.forEach(show => {
-    const target = new Date(show.saleDate).getTime();
-    const diff = target - now.getTime();
-    if (diff <= 0 && diff > -2000 && !notifiedShows.has(show.id + '-open')) {
-      window.open(show.url, '_blank');
-      playBeep();
-      notifiedShows.add(show.id + '-open');
-    }
-    if (diff <= 60000 && diff > 58000 && !notifiedShows.has(show.id + '-1m')) {
-      playBeep();
-      notifiedShows.add(show.id + '-1m');
-    }
-  });
-
-  if (currentView === 'shows') render();
-}
-
-// ===== Init =====
-document.querySelectorAll('.tab').forEach(t => {
-  t.addEventListener('click', () => switchView(t.dataset.view));
-});
-// Set initial active tab
-document.querySelectorAll('.tab').forEach(t => {
-  t.classList.toggle('active', t.dataset.view === currentView);
-});
-tick();
-setInterval(tick, 1000);
-render();
-</script>
-</body>
-</html>
+      <p class="subti
